@@ -46,6 +46,26 @@ Three orders of magnitude. Every durable system lives somewhere on this
 line; group commit (milestone 5) is the classic way to claw throughput
 back without giving up the guarantee.
 
+## What group commit buys
+
+`./gradlew benchmarkGroupCommit`, 960 appends split across writer
+threads, same machine:
+
+| sync mode | writers | throughput | avg append latency | fsyncs |
+|-----------|--------:|-----------:|-------------------:|-------:|
+| ALWAYS | 1 | ~250 ops/s | 4.0 ms | 960 |
+| ALWAYS | 16 | ~250 ops/s | 58.0 ms | 960 |
+| GROUP | 1 | ~250 ops/s | 4.0 ms | 960 |
+| GROUP | 16 | ~1,800 ops/s | 8.6 ms | 133 |
+
+Read it row by row: fsync-per-append flatlines at the disk's flush rate
+no matter how many writers pile up, and their latency explodes from
+queueing. Group commit lets 16 writers share 133 fsyncs: 7x the
+throughput, while per-append latency only doubles, because a batch can
+never complete faster than the single disk flush it rides on. Batches
+form purely from contention, which is why the 1-writer rows are
+identical.
+
 ## Compaction strategies, in prose only
 
 This repo compacts the simplest possible way: merge ALL sealed segments
