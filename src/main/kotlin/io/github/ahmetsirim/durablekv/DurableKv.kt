@@ -28,6 +28,11 @@ class DurableKv(
         // index from what remains, so the index can never point into bytes
         // that recovery is about to discard.
         log.recoverTornTail()
+        rebuildIndex()
+    }
+
+    private fun rebuildIndex() {
+        index.clear()
         log.replay().forEach { (position, record) ->
             when (record) {
                 is LogRecord.Put -> index[record.key] = position
@@ -55,6 +60,13 @@ class DurableKv(
             check(record is LogRecord.Put) { "index invariant broken: ${record::class.simpleName} at $position" }
             record.value
         }
+
+    // Compaction moves records to new files and offsets, so every index
+    // entry for a sealed-segment key goes stale the moment the old files
+    // are deleted; a full rebuild is the simplest correct answer. Bitcask
+    // instead writes "hint files" during the merge to avoid the rescan.
+    fun compact(): CompactionResult =
+        log.compact().also { rebuildIndex() }
 
     override fun close() = log.close()
 

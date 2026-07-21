@@ -28,6 +28,16 @@ class CommandTest {
     }
 
     @Test
+    fun `parses del`() {
+        Command.parse("del greeting") shouldBe Command.Delete(key = "greeting")
+    }
+
+    @Test
+    fun `parses compact`() {
+        Command.parse("compact") shouldBe Command.Compact
+    }
+
+    @Test
     fun `set without a value is malformed`() {
         Command.parse("set lonely-key").shouldBeInstanceOf<Command.Malformed>()
     }
