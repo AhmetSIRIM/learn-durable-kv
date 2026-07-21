@@ -1,6 +1,6 @@
 package io.github.ahmetsirim.durablekv
 
-import java.io.DataInputStream
+import java.io.DataInput
 import java.io.EOFException
 import java.nio.ByteBuffer
 import java.util.zip.CRC32
@@ -39,7 +39,7 @@ object RecordCodec {
      * ends here" from "log ends MID-record", which is what a torn write
      * looks like and surfaces as [TruncatedRecordException].
      */
-    fun readFrom(input: DataInputStream): LogRecord? {
+    fun readFrom(input: DataInput): LogRecord? {
         val storedCrc = try {
             input.readInt()
         } catch (_: EOFException) {
