@@ -31,3 +31,10 @@ tasks.test {
 tasks.named<JavaExec>("run") {
     standardInput = System.`in`
 }
+
+tasks.register<JavaExec>("benchmarkFsync") {
+    group = "benchmark"
+    description = "Measures fsync-every-write vs no-fsync append throughput"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("io.github.ahmetsirim.durablekv.FsyncBenchmarkKt")
+}
