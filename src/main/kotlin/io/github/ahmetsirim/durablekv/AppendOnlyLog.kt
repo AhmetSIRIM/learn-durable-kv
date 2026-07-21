@@ -15,7 +15,10 @@ import java.nio.file.Path
  * keeps the durability story readable. Concurrent writers arrive with group
  * commit in a later milestone.
  */
-class AppendOnlyLog(path: Path) : Closeable {
+class AppendOnlyLog(
+    path: Path,
+    private val syncMode: SyncMode = SyncMode.ALWAYS,
+) : Closeable {
 
     private val file = RandomAccessFile(path.toFile(), "rw")
     private val channel = file.channel
@@ -26,8 +29,10 @@ class AppendOnlyLog(path: Path) : Closeable {
         // force(true) also flushes file metadata (size). force(false) is the
         // fdatasync analogue and can be cheaper, but a size that never hits
         // the disk can make the tail unreadable after a crash; correctness
-        // first, the benchmark milestone quantifies what this costs.
-        channel.force(true)
+        // first, the benchmark quantifies what this costs.
+        if (syncMode == SyncMode.ALWAYS) {
+            channel.force(true)
+        }
         return offset
     }
 
