@@ -61,6 +61,29 @@ class AppendOnlyLogTest {
     }
 
     @Test
+    fun `replayFrom starts at the given offset`() {
+        AppendOnlyLog(logPath).use { log ->
+            log.append(LogRecord.Put("a", "1"))
+            val offsetB = log.append(LogRecord.Put("b", "2"))
+            log.append(LogRecord.Put("c", "3"))
+
+            log.replayFrom(offsetB).map { (_, record) -> record } shouldBe listOf(
+                LogRecord.Put("b", "2"),
+                LogRecord.Put("c", "3"),
+            )
+        }
+    }
+
+    @Test
+    fun `replayFrom the end of the log is empty`() {
+        AppendOnlyLog(logPath).use { log ->
+            log.append(LogRecord.Put("a", "1"))
+
+            log.replayFrom(log.sizeBytes).shouldBeEmpty()
+        }
+    }
+
+    @Test
     fun `reopening continues appending after existing records`() {
         AppendOnlyLog(logPath).use { log ->
             log.append(LogRecord.Put("a", "1"))
