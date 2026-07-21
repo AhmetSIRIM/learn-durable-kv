@@ -1,0 +1,78 @@
+package io.github.ahmetsirim.durablekv
+
+import io.kotest.matchers.collections.shouldBeEmpty
+import io.kotest.matchers.shouldBe
+import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.io.TempDir
+import java.nio.file.Path
+
+/**
+ * Exercises the file-backed log through real files in a temp directory.
+ * Every test that closes and reopens the log is a durability statement:
+ * whatever the assertion sees after reopen is what would survive a crash
+ * (given the fsync on every append).
+ */
+class AppendOnlyLogTest {
+
+    @TempDir
+    lateinit var tempDir: Path
+
+    private val logPath get() = tempDir.resolve("kv.log")
+
+    @Test
+    fun `append returns the offset the record starts at`() {
+        AppendOnlyLog(logPath).use { log ->
+            val first = log.append(LogRecord("a", "1"))
+            val second = log.append(LogRecord("b", "2"))
+
+            first shouldBe 0L
+            log.recordAt(second) shouldBe LogRecord("b", "2")
+        }
+    }
+
+    @Test
+    fun `recordAt reads back the record appended at that offset`() {
+        AppendOnlyLog(logPath).use { log ->
+            val offset = log.append(LogRecord("user:1", "Ahmet"))
+            log.append(LogRecord("user:2", "Someone"))
+
+            log.recordAt(offset) shouldBe LogRecord("user:1", "Ahmet")
+        }
+    }
+
+    @Test
+    fun `replay yields all records with offsets in append order`() {
+        AppendOnlyLog(logPath).use { log ->
+            val offsetA = log.append(LogRecord("a", "1"))
+            val offsetB = log.append(LogRecord("b", "2"))
+
+            log.replay() shouldBe listOf(
+                offsetA to LogRecord("a", "1"),
+                offsetB to LogRecord("b", "2"),
+            )
+        }
+    }
+
+    @Test
+    fun `replay of an empty log is empty`() {
+        AppendOnlyLog(logPath).use { log ->
+            log.replay().shouldBeEmpty()
+        }
+    }
+
+    @Test
+    fun `reopening continues appending after existing records`() {
+        AppendOnlyLog(logPath).use { log ->
+            log.append(LogRecord("a", "1"))
+        }
+
+        AppendOnlyLog(logPath).use { log ->
+            log.append(LogRecord("b", "2"))
+
+            log.replay().map { (_, record) -> record } shouldBe listOf(
+                LogRecord("a", "1"),
+                LogRecord("b", "2"),
+            )
+        }
+    }
+}
