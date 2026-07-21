@@ -68,6 +68,12 @@ class AppendOnlyLog(
         return TailRecovery(lastGoodOffset, discardedBytes)
     }
 
+    // For callers that batch writes with SyncMode.NEVER and want ONE
+    // durability point at the end (compaction does exactly this).
+    fun sync() {
+        channel.force(true)
+    }
+
     fun recordAt(offset: Long): LogRecord {
         file.seek(offset)
         return RecordCodec.readFrom(file)
