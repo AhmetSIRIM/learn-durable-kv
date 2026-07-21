@@ -28,7 +28,12 @@ class DurableKv(
         // index from what remains, so the index can never point into bytes
         // that recovery is about to discard.
         log.recoverTornTail()
-        log.replay().forEach { (position, record) -> index[record.key] = position }
+        log.replay().forEach { (position, record) ->
+            when (record) {
+                is LogRecord.Put -> index[record.key] = position
+                is LogRecord.Tombstone -> index.remove(record.key)
+            }
+        }
     }
 
     fun put(key: String, value: String) {
@@ -36,8 +41,20 @@ class DurableKv(
         index[key] = position
     }
 
+    // Appends a tombstone even when the key is absent from the index: the
+    // index only knows the CURRENT view, while sealed segments may hold an
+    // older put that a future replay or compaction pass must see shadowed.
+    fun delete(key: String) {
+        log.append(LogRecord.Tombstone(key))
+        index.remove(key)
+    }
+
     fun get(key: String): String? =
-        index[key]?.let { position -> (log.recordAt(position) as LogRecord.Put).value }
+        index[key]?.let { position ->
+            val record = log.recordAt(position)
+            check(record is LogRecord.Put) { "index invariant broken: ${record::class.simpleName} at $position" }
+            record.value
+        }
 
     override fun close() = log.close()
 
