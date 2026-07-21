@@ -38,3 +38,10 @@ tasks.register<JavaExec>("benchmarkFsync") {
     classpath = sourceSets["main"].runtimeClasspath
     mainClass.set("io.github.ahmetsirim.durablekv.FsyncBenchmarkKt")
 }
+
+tasks.register<JavaExec>("benchmarkGroupCommit") {
+    group = "benchmark"
+    description = "Measures group commit throughput and latency across writer counts"
+    classpath = sourceSets["main"].runtimeClasspath
+    mainClass.set("io.github.ahmetsirim.durablekv.GroupCommitBenchmarkKt")
+}

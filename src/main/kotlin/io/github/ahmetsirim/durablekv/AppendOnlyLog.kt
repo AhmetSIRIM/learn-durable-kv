@@ -22,18 +22,32 @@ class AppendOnlyLog(
 
     private val file = RandomAccessFile(path.toFile(), "rw")
     private val channel = file.channel
+    private val groupCommitter = GroupCommitter(channel)
+    private val appendLock = Any()
 
     val sizeBytes: Long get() = channel.size()
 
+    val flushCount: Long get() = groupCommitter.flushCount
+
     fun append(record: LogRecord): Long {
-        val offset = channel.size()
-        channel.write(ByteBuffer.wrap(RecordCodec.encode(record)), offset)
-        // force(true) also flushes file metadata (size). force(false) is the
-        // fdatasync analogue and can be cheaper, but a size that never hits
-        // the disk can make the tail unreadable after a crash; correctness
-        // first, the benchmark quantifies what this costs.
-        if (syncMode == SyncMode.ALWAYS) {
-            channel.force(true)
+        val frame = RecordCodec.encode(record)
+        // Reservation and write happen atomically so concurrent appenders
+        // (GROUP mode) can never interleave frames; the fsync itself stays
+        // OUTSIDE the lock, otherwise group commit would have nothing to
+        // batch because everyone would serialize on the disk anyway.
+        val offset = synchronized(appendLock) {
+            val offset = channel.size()
+            channel.write(ByteBuffer.wrap(frame), offset)
+            offset
+        }
+        when (syncMode) {
+            // force(true) also flushes file metadata (size). force(false) is
+            // the fdatasync analogue and can be cheaper, but a size that
+            // never hits the disk can make the tail unreadable after a
+            // crash; correctness first, the benchmark quantifies the cost.
+            SyncMode.ALWAYS -> channel.force(true)
+            SyncMode.GROUP -> groupCommitter.awaitDurable(offset + frame.size)
+            SyncMode.NEVER -> Unit
         }
         return offset
     }
