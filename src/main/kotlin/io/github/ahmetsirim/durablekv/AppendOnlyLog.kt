@@ -31,6 +31,36 @@ class AppendOnlyLog(path: Path) : Closeable {
         return offset
     }
 
+    /**
+     * Scans from the start and truncates the file after the last record
+     * that reads back clean. Everything from the FIRST bad byte onward is
+     * discarded, even if intact records follow it: variable-length framing
+     * has no way to resync past a tear, and those records were never
+     * acknowledged as durable anyway (their fsync cannot have returned
+     * before an earlier one's bytes hit the disk).
+     *
+     * Truncating (not just ignoring) matters because append() writes at the
+     * file's end; leaving a torn tail in place would bury garbage between
+     * valid records and poison every later replay.
+     */
+    fun recoverTornTail(): TailRecovery {
+        file.seek(0)
+        var lastGoodOffset = 0L
+        try {
+            while (RecordCodec.readFrom(file) != null) {
+                lastGoodOffset = file.filePointer
+            }
+        } catch (_: LogReadException) {
+            // The tail is torn or corrupt; fall through and cut it off.
+        }
+        val discardedBytes = file.length() - lastGoodOffset
+        if (discardedBytes > 0) {
+            file.setLength(lastGoodOffset)
+            channel.force(true)
+        }
+        return TailRecovery(lastGoodOffset, discardedBytes)
+    }
+
     fun recordAt(offset: Long): LogRecord {
         file.seek(offset)
         return RecordCodec.readFrom(file)
