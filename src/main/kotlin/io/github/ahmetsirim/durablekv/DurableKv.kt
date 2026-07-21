@@ -22,6 +22,10 @@ class DurableKv(dataDir: Path) : Closeable {
     private val index = HashMap<String, Long>()
 
     init {
+        // Recovery order matters: cut the torn tail FIRST, then rebuild the
+        // index from what remains, so the index can never point into bytes
+        // that recovery is about to discard.
+        log.recoverTornTail()
         log.replay().forEach { (offset, record) -> index[record.key] = offset }
     }
 
