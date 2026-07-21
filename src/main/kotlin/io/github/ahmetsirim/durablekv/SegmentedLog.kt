@@ -73,9 +73,24 @@ class SegmentedLog(
     fun recordAt(position: LogPosition): LogRecord =
         segments.getValue(position.segmentId).recordAt(position.offset)
 
+    /** The position the NEXT append will land at; a natural watermark. */
+    fun currentPosition(): LogPosition = LogPosition(activeId, active.sizeBytes)
+
+    // A stale or fabricated position (a snapshot outliving a compaction, a
+    // watermark beyond a truncated tail) must be detectable, so callers can
+    // fall back to a full replay instead of reading garbage.
+    fun isValidPosition(position: LogPosition): Boolean =
+        segments[position.segmentId]?.let { position.offset <= it.sizeBytes } ?: false
+
     fun replay(): List<Pair<LogPosition, LogRecord>> =
         segments.flatMap { (id, segment) ->
             segment.replay().map { (offset, record) -> LogPosition(id, offset) to record }
+        }
+
+    fun replayFrom(position: LogPosition): List<Pair<LogPosition, LogRecord>> =
+        segments.tailMap(position.segmentId).flatMap { (id, segment) ->
+            val startOffset = if (id == position.segmentId) position.offset else 0L
+            segment.replayFrom(startOffset).map { (offset, record) -> LogPosition(id, offset) to record }
         }
 
     /**

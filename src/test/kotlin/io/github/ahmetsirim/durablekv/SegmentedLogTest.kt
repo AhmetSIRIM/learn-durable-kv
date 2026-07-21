@@ -1,5 +1,6 @@
 package io.github.ahmetsirim.durablekv
 
+import io.kotest.matchers.collections.shouldBeEmpty
 import io.kotest.matchers.collections.shouldHaveSize
 import io.kotest.matchers.comparables.shouldBeGreaterThan
 import io.kotest.matchers.shouldBe
@@ -90,6 +91,39 @@ class SegmentedLogTest {
             repeat(7) { index -> log.append(LogRecord.Put("more$index", "value$index")) }
 
             Files.size(segmentFiles().first()) shouldBe firstSegmentSize
+        }
+    }
+
+    @Test
+    fun `replayFrom a mid-log position walks only the records after it`() {
+        SegmentedLog(dir, maxSegmentBytes = tinyCap).use { log ->
+            repeat(6) { index -> log.append(LogRecord.Put("early$index", "x")) }
+            val watermark = log.currentPosition()
+            repeat(4) { index -> log.append(LogRecord.Put("late$index", "x")) }
+
+            log.replayFrom(watermark).map { (_, record) -> record } shouldBe
+                (0 until 4).map { LogRecord.Put("late$it", "x") }
+        }
+    }
+
+    @Test
+    fun `replayFrom the current position is empty`() {
+        SegmentedLog(dir, maxSegmentBytes = tinyCap).use { log ->
+            repeat(6) { index -> log.append(LogRecord.Put("key$index", "x")) }
+
+            log.replayFrom(log.currentPosition()).shouldBeEmpty()
+        }
+    }
+
+    @Test
+    fun `positions below the current watermark are valid and beyond it are not`() {
+        SegmentedLog(dir, maxSegmentBytes = tinyCap).use { log ->
+            repeat(6) { index -> log.append(LogRecord.Put("key$index", "x")) }
+            val watermark = log.currentPosition()
+
+            log.isValidPosition(watermark) shouldBe true
+            log.isValidPosition(LogPosition(watermark.segmentId, watermark.offset + 1)) shouldBe false
+            log.isValidPosition(LogPosition(watermark.segmentId + 99, 0)) shouldBe false
         }
     }
 

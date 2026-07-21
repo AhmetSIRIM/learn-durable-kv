@@ -94,8 +94,13 @@ class AppendOnlyLog(
             ?: throw TruncatedRecordException("no record at offset $offset, log ends there")
     }
 
-    fun replay(): List<Pair<Long, LogRecord>> = buildList {
-        file.seek(0)
+    fun replay(): List<Pair<Long, LogRecord>> = replayFrom(0)
+
+    // startOffset must be a record boundary; anything else desynchronizes
+    // the reader, which is why watermarks are only ever taken from
+    // filePointer positions the codec itself produced.
+    fun replayFrom(startOffset: Long): List<Pair<Long, LogRecord>> = buildList {
+        file.seek(startOffset)
         while (true) {
             val offset = file.filePointer
             val record = RecordCodec.readFrom(file) ?: break
