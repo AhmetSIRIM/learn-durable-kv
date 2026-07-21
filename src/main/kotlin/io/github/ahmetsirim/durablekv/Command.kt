@@ -10,6 +10,8 @@ sealed interface Command {
 
     data object Compact : Command
 
+    data object Checkpoint : Command
+
     data object Quit : Command
 
     data class Malformed(val reason: String) : Command
@@ -36,8 +38,12 @@ sealed interface Command {
                     1 -> Compact
                     else -> Malformed("usage: compact")
                 }
+                "checkpoint" -> when (parts.size) {
+                    1 -> Checkpoint
+                    else -> Malformed("usage: checkpoint")
+                }
                 "quit", "exit" -> Quit
-                else -> Malformed("unknown command, try: set/get/del/compact/quit")
+                else -> Malformed("unknown command, try: set/get/del/compact/checkpoint/quit")
             }
         }
     }

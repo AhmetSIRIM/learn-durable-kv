@@ -101,6 +101,9 @@ scope caps the repo.
 | Delete | Tombstone record | In-place removal | Append-only files cannot remove bytes; a delete is a newer fact, not an edit |
 | Compaction commit | Atomic rename of the merge output | Manifest/journal of file states | One rename is the whole commit point; crash recovery is two idempotent steps |
 | Compaction scope | All sealed segments, stop-the-world | Partial/concurrent merges | Full-scope merges may erase tombstones outright; partial ones must retain them (see gc_grace) |
+| Group commit | Leader flushes for the batch, no timer | commit_delay style timers | Batches form from natural contention; a lone writer never waits on a clock |
+| Startup cost | Snapshot + tail replay | Full replay every start | Replay work is bounded by write rate since last checkpoint, not by history size |
+| Snapshot failures | Every failure reads as null, full replay | Fail hard on corrupt snapshot | The snapshot is a cache; a broken cache is a miss, not an incident |
 
 ## Scope
 

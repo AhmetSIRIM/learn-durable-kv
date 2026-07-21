@@ -38,6 +38,11 @@ class CommandTest {
     }
 
     @Test
+    fun `parses checkpoint`() {
+        Command.parse("checkpoint") shouldBe Command.Checkpoint
+    }
+
+    @Test
     fun `set without a value is malformed`() {
         Command.parse("set lonely-key").shouldBeInstanceOf<Command.Malformed>()
     }
