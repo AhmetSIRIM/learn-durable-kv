@@ -32,12 +32,12 @@ class DurableKv(
     }
 
     fun put(key: String, value: String) {
-        val position = log.append(LogRecord(key, value))
+        val position = log.append(LogRecord.Put(key, value))
         index[key] = position
     }
 
     fun get(key: String): String? =
-        index[key]?.let { position -> log.recordAt(position).value }
+        index[key]?.let { position -> (log.recordAt(position) as LogRecord.Put).value }
 
     override fun close() = log.close()
 

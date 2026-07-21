@@ -26,7 +26,7 @@ class SegmentedLogTest {
     @Test
     fun `rotates to a new segment file once the active one reaches the cap`() {
         SegmentedLog(dir, maxSegmentBytes = tinyCap).use { log ->
-            repeat(10) { index -> log.append(LogRecord("key$index", "value$index")) }
+            repeat(10) { index -> log.append(LogRecord.Put("key$index", "value$index")) }
         }
 
         segmentFiles().size shouldBeGreaterThan 1
@@ -35,7 +35,7 @@ class SegmentedLogTest {
     @Test
     fun `single small append stays in one segment`() {
         SegmentedLog(dir, maxSegmentBytes = 1024 * 1024).use { log ->
-            log.append(LogRecord("a", "1"))
+            log.append(LogRecord.Put("a", "1"))
         }
 
         segmentFiles() shouldHaveSize 1
@@ -45,11 +45,11 @@ class SegmentedLogTest {
     fun `records stay readable across rotation`() {
         SegmentedLog(dir, maxSegmentBytes = tinyCap).use { log ->
             val positions = (0 until 10).map { index ->
-                log.append(LogRecord("key$index", "value$index"))
+                log.append(LogRecord.Put("key$index", "value$index"))
             }
 
             positions.forEachIndexed { index, position ->
-                log.recordAt(position) shouldBe LogRecord("key$index", "value$index")
+                log.recordAt(position) shouldBe LogRecord.Put("key$index", "value$index")
             }
         }
     }
@@ -58,7 +58,7 @@ class SegmentedLogTest {
     fun `replay walks all segments in append order`() {
         val appended = SegmentedLog(dir, maxSegmentBytes = tinyCap).use { log ->
             (0 until 10).map { index ->
-                LogRecord("key$index", "value$index").also(log::append)
+                LogRecord.Put("key$index", "value$index").also(log::append)
             }
         }
 
@@ -70,12 +70,12 @@ class SegmentedLogTest {
     @Test
     fun `reopening resumes the highest segment instead of creating a new one`() {
         SegmentedLog(dir, maxSegmentBytes = tinyCap).use { log ->
-            repeat(10) { index -> log.append(LogRecord("key$index", "value$index")) }
+            repeat(10) { index -> log.append(LogRecord.Put("key$index", "value$index")) }
         }
         val filesBefore = segmentFiles()
 
         SegmentedLog(dir, maxSegmentBytes = tinyCap).use { log ->
-            log.append(LogRecord("late", "arrival"))
+            log.append(LogRecord.Put("late", "arrival"))
         }
 
         segmentFiles() shouldBe filesBefore
@@ -84,10 +84,10 @@ class SegmentedLogTest {
     @Test
     fun `sealed segments never grow after rotation`() {
         SegmentedLog(dir, maxSegmentBytes = tinyCap).use { log ->
-            repeat(3) { index -> log.append(LogRecord("key$index", "value$index")) }
+            repeat(3) { index -> log.append(LogRecord.Put("key$index", "value$index")) }
             val firstSegmentSize = Files.size(segmentFiles().first())
 
-            repeat(7) { index -> log.append(LogRecord("more$index", "value$index")) }
+            repeat(7) { index -> log.append(LogRecord.Put("more$index", "value$index")) }
 
             Files.size(segmentFiles().first()) shouldBe firstSegmentSize
         }
@@ -96,7 +96,7 @@ class SegmentedLogTest {
     @Test
     fun `recovers a torn tail in the active segment`() {
         SegmentedLog(dir, maxSegmentBytes = tinyCap).use { log ->
-            repeat(10) { index -> log.append(LogRecord("key$index", "value$index")) }
+            repeat(10) { index -> log.append(LogRecord.Put("key$index", "value$index")) }
         }
         val activeSegment = segmentFiles().last()
         val bytes = Files.readAllBytes(activeSegment)
@@ -106,7 +106,7 @@ class SegmentedLogTest {
             log.recoverTornTail().discardedBytes shouldBeGreaterThan 0L
 
             val survivors = log.replay().map { (_, record) -> record }
-            survivors shouldBe (0 until 9).map { LogRecord("key$it", "value$it") }
+            survivors shouldBe (0 until 9).map { LogRecord.Put("key$it", "value$it") }
         }
     }
 }

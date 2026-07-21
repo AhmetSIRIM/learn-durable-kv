@@ -6,22 +6,33 @@ import java.nio.ByteBuffer
 import java.util.zip.CRC32
 
 /**
- * On-disk frame: [crc32: 4B] [keyLength: 4B] [valueLength: 4B] [key] [value].
+ * On-disk frame: [crc32: 4B] [type: 1B] [keyLength: 4B] [valueLength: 4B]
+ * [key] [value]. A tombstone is type 1 with an empty value.
  *
- * The checksum covers everything after itself, INCLUDING the two length
- * fields. If it covered only the payload, a torn write inside a length field
- * would make the reader consume garbage bytes as a "record" and desynchronize
- * from every frame after it; with lengths covered, the same tear is just a
- * checksum mismatch at a known position.
+ * The checksum covers everything after itself: the type byte and both
+ * length fields included. If it covered only the payload, a torn write
+ * inside a length field would make the reader consume garbage bytes as a
+ * "record" and desynchronize from every frame after it, and a flipped type
+ * bit would silently turn a put into a delete; with the header covered,
+ * both tears are just a checksum mismatch at a known position.
  */
 object RecordCodec {
 
-    private const val HEADER_BYTES = 12
+    private const val TYPE_PUT: Byte = 0
+    private const val TYPE_TOMBSTONE: Byte = 1
 
     fun encode(record: LogRecord): ByteArray {
         val keyBytes = record.key.toByteArray()
-        val valueBytes = record.value.toByteArray()
-        val checksummed = ByteBuffer.allocate(8 + keyBytes.size + valueBytes.size)
+        val valueBytes = when (record) {
+            is LogRecord.Put -> record.value.toByteArray()
+            is LogRecord.Tombstone -> ByteArray(0)
+        }
+        val type = when (record) {
+            is LogRecord.Put -> TYPE_PUT
+            is LogRecord.Tombstone -> TYPE_TOMBSTONE
+        }
+        val checksummed = ByteBuffer.allocate(9 + keyBytes.size + valueBytes.size)
+            .put(type)
             .putInt(keyBytes.size)
             .putInt(valueBytes.size)
             .put(keyBytes)
@@ -46,10 +57,12 @@ object RecordCodec {
             return null
         }
         try {
+            val type = input.readByte()
             val keyLength = input.readInt()
             val valueLength = input.readInt()
             requireSaneLengths(keyLength, valueLength)
-            val checksummed = ByteBuffer.allocate(8 + keyLength + valueLength)
+            val checksummed = ByteBuffer.allocate(9 + keyLength + valueLength)
+                .put(type)
                 .putInt(keyLength)
                 .putInt(valueLength)
             val keyBytes = ByteArray(keyLength).also(input::readFully)
@@ -58,7 +71,11 @@ object RecordCodec {
             if (crc32Of(checksummed.array()) != storedCrc) {
                 throw CorruptRecordException("checksum mismatch, record is torn or corrupted")
             }
-            return LogRecord(String(keyBytes), String(valueBytes))
+            return when (type) {
+                TYPE_PUT -> LogRecord.Put(String(keyBytes), String(valueBytes))
+                TYPE_TOMBSTONE -> LogRecord.Tombstone(String(keyBytes))
+                else -> throw CorruptRecordException("unknown record type $type with a valid checksum")
+            }
         } catch (_: EOFException) {
             throw TruncatedRecordException("stream ended mid-record, torn write suspected")
         }
