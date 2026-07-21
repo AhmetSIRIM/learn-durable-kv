@@ -17,7 +17,7 @@ import java.nio.file.Files
  */
 fun main() {
     val recordCount = 5_000
-    val record = LogRecord(key = "key", value = "x".repeat(100))
+    val record = LogRecord.Put(key = "key", value = "x".repeat(100))
 
     println("appending $recordCount records of ${RecordCodec.encode(record).size} bytes each")
     println()

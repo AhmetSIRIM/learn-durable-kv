@@ -22,33 +22,33 @@ class AppendOnlyLogTest {
     @Test
     fun `append returns the offset the record starts at`() {
         AppendOnlyLog(logPath).use { log ->
-            val first = log.append(LogRecord("a", "1"))
-            val second = log.append(LogRecord("b", "2"))
+            val first = log.append(LogRecord.Put("a", "1"))
+            val second = log.append(LogRecord.Put("b", "2"))
 
             first shouldBe 0L
-            log.recordAt(second) shouldBe LogRecord("b", "2")
+            log.recordAt(second) shouldBe LogRecord.Put("b", "2")
         }
     }
 
     @Test
     fun `recordAt reads back the record appended at that offset`() {
         AppendOnlyLog(logPath).use { log ->
-            val offset = log.append(LogRecord("user:1", "Ahmet"))
-            log.append(LogRecord("user:2", "Someone"))
+            val offset = log.append(LogRecord.Put("user:1", "Ahmet"))
+            log.append(LogRecord.Put("user:2", "Someone"))
 
-            log.recordAt(offset) shouldBe LogRecord("user:1", "Ahmet")
+            log.recordAt(offset) shouldBe LogRecord.Put("user:1", "Ahmet")
         }
     }
 
     @Test
     fun `replay yields all records with offsets in append order`() {
         AppendOnlyLog(logPath).use { log ->
-            val offsetA = log.append(LogRecord("a", "1"))
-            val offsetB = log.append(LogRecord("b", "2"))
+            val offsetA = log.append(LogRecord.Put("a", "1"))
+            val offsetB = log.append(LogRecord.Put("b", "2"))
 
             log.replay() shouldBe listOf(
-                offsetA to LogRecord("a", "1"),
-                offsetB to LogRecord("b", "2"),
+                offsetA to LogRecord.Put("a", "1"),
+                offsetB to LogRecord.Put("b", "2"),
             )
         }
     }
@@ -63,15 +63,15 @@ class AppendOnlyLogTest {
     @Test
     fun `reopening continues appending after existing records`() {
         AppendOnlyLog(logPath).use { log ->
-            log.append(LogRecord("a", "1"))
+            log.append(LogRecord.Put("a", "1"))
         }
 
         AppendOnlyLog(logPath).use { log ->
-            log.append(LogRecord("b", "2"))
+            log.append(LogRecord.Put("b", "2"))
 
             log.replay().map { (_, record) -> record } shouldBe listOf(
-                LogRecord("a", "1"),
-                LogRecord("b", "2"),
+                LogRecord.Put("a", "1"),
+                LogRecord.Put("b", "2"),
             )
         }
     }

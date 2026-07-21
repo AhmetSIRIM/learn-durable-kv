@@ -23,14 +23,14 @@ class SyncModeTest {
         val logPath = tempDir.resolve("kv.log")
 
         AppendOnlyLog(logPath, SyncMode.NEVER).use { log ->
-            log.append(LogRecord("a", "1"))
-            log.append(LogRecord("b", "2"))
+            log.append(LogRecord.Put("a", "1"))
+            log.append(LogRecord.Put("b", "2"))
         }
 
         AppendOnlyLog(logPath).use { log ->
             log.replay().map { (_, record) -> record } shouldBe listOf(
-                LogRecord("a", "1"),
-                LogRecord("b", "2"),
+                LogRecord.Put("a", "1"),
+                LogRecord.Put("b", "2"),
             )
         }
     }

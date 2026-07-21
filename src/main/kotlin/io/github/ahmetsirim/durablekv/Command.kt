@@ -6,6 +6,10 @@ sealed interface Command {
 
     data class Get(val key: String) : Command
 
+    data class Delete(val key: String) : Command
+
+    data object Compact : Command
+
     data object Quit : Command
 
     data class Malformed(val reason: String) : Command
@@ -24,8 +28,16 @@ sealed interface Command {
                     2 -> Get(key = parts[1])
                     else -> Malformed("usage: get <key>")
                 }
+                "del" -> when (parts.size) {
+                    2 -> Delete(key = parts[1])
+                    else -> Malformed("usage: del <key>")
+                }
+                "compact" -> when (parts.size) {
+                    1 -> Compact
+                    else -> Malformed("usage: compact")
+                }
                 "quit", "exit" -> Quit
-                else -> Malformed("unknown command, try: set/get/quit")
+                else -> Malformed("unknown command, try: set/get/del/compact/quit")
             }
         }
     }

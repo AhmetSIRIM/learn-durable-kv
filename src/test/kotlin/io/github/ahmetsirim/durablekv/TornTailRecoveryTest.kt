@@ -36,54 +36,54 @@ class TornTailRecoveryTest {
 
     @Test
     fun `discards a record whose tail was torn off`() {
-        writeRecords(LogRecord("a", "1"), LogRecord("b", "2"))
+        writeRecords(LogRecord.Put("a", "1"), LogRecord.Put("b", "2"))
         chopBytes(3)
 
         AppendOnlyLog(logPath).use { log ->
             val recovery = log.recoverTornTail()
 
-            recovery.discardedBytes shouldBe (RecordCodec.encode(LogRecord("b", "2")).size - 3).toLong()
-            log.replay().map { (_, record) -> record } shouldBe listOf(LogRecord("a", "1"))
+            recovery.discardedBytes shouldBe (RecordCodec.encode(LogRecord.Put("b", "2")).size - 3).toLong()
+            log.replay().map { (_, record) -> record } shouldBe listOf(LogRecord.Put("a", "1"))
         }
     }
 
     @Test
     fun `discards a corrupted last record via checksum mismatch`() {
-        writeRecords(LogRecord("a", "1"), LogRecord("b", "2"))
+        writeRecords(LogRecord.Put("a", "1"), LogRecord.Put("b", "2"))
         flipByteAt(Files.size(logPath).toInt() - 1)
 
         AppendOnlyLog(logPath).use { log ->
             log.recoverTornTail()
 
-            log.replay().map { (_, record) -> record } shouldBe listOf(LogRecord("a", "1"))
+            log.replay().map { (_, record) -> record } shouldBe listOf(LogRecord.Put("a", "1"))
         }
     }
 
     @Test
     fun `truncates the file so recovered log accepts fresh appends`() {
-        writeRecords(LogRecord("a", "1"), LogRecord("b", "2"))
+        writeRecords(LogRecord.Put("a", "1"), LogRecord.Put("b", "2"))
         chopBytes(2)
-        val goodPrefixSize = RecordCodec.encode(LogRecord("a", "1")).size.toLong()
+        val goodPrefixSize = RecordCodec.encode(LogRecord.Put("a", "1")).size.toLong()
 
         AppendOnlyLog(logPath).use { log ->
             log.recoverTornTail()
-            log.append(LogRecord("c", "3"))
+            log.append(LogRecord.Put("c", "3"))
         }
 
         AppendOnlyLog(logPath).use { log ->
             log.recoverTornTail().discardedBytes shouldBe 0L
             log.replay().map { (_, record) -> record } shouldBe listOf(
-                LogRecord("a", "1"),
-                LogRecord("c", "3"),
+                LogRecord.Put("a", "1"),
+                LogRecord.Put("c", "3"),
             )
         }
-        Files.size(logPath) shouldBe goodPrefixSize + RecordCodec.encode(LogRecord("c", "3")).size
+        Files.size(logPath) shouldBe goodPrefixSize + RecordCodec.encode(LogRecord.Put("c", "3")).size
     }
 
     @Test
     fun `discards everything from the first corrupt record onward`() {
-        writeRecords(LogRecord("a", "1"), LogRecord("b", "2"), LogRecord("c", "3"))
-        val firstFrameSize = RecordCodec.encode(LogRecord("a", "1")).size
+        writeRecords(LogRecord.Put("a", "1"), LogRecord.Put("b", "2"), LogRecord.Put("c", "3"))
+        val firstFrameSize = RecordCodec.encode(LogRecord.Put("a", "1")).size
         // Flip a byte inside record b; record c after it is intact but
         // unreachable, variable-length framing cannot resync past a tear.
         flipByteAt(firstFrameSize + 5)
@@ -91,26 +91,26 @@ class TornTailRecoveryTest {
         AppendOnlyLog(logPath).use { log ->
             log.recoverTornTail()
 
-            log.replay().map { (_, record) -> record } shouldBe listOf(LogRecord("a", "1"))
+            log.replay().map { (_, record) -> record } shouldBe listOf(LogRecord.Put("a", "1"))
         }
     }
 
     @Test
     fun `handles a tail shorter than one checksum`() {
-        writeRecords(LogRecord("a", "1"))
+        writeRecords(LogRecord.Put("a", "1"))
         val bytes = Files.readAllBytes(logPath)
         Files.write(logPath, bytes + byteArrayOf(1, 2))
 
         AppendOnlyLog(logPath).use { log ->
             log.recoverTornTail().discardedBytes shouldBe 2L
 
-            log.replay().map { (_, record) -> record } shouldBe listOf(LogRecord("a", "1"))
+            log.replay().map { (_, record) -> record } shouldBe listOf(LogRecord.Put("a", "1"))
         }
     }
 
     @Test
     fun `clean log recovers zero bytes`() {
-        writeRecords(LogRecord("a", "1"), LogRecord("b", "2"))
+        writeRecords(LogRecord.Put("a", "1"), LogRecord.Put("b", "2"))
 
         AppendOnlyLog(logPath).use { log ->
             log.recoverTornTail() shouldBe TailRecovery(lastGoodOffset = Files.size(logPath), discardedBytes = 0L)
