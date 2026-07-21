@@ -30,7 +30,21 @@ top-down, in order:
 4. Tombstones and compaction: deleting from an append-only world
 5. Group commit: one fsync for many writers
 6. Snapshot checkpointing: fast startup without full replay
-7. Self-review and known limitations
+7. Self-review and known limitations ([docs/self-review.md](docs/self-review.md))
+
+A seventh implementation milestone (shipping log records to a follower
+over a socket, WAL as replication) was planned as a stretch goal and cut;
+the self-review sketches the lesson it would have carried.
+
+## Running it
+
+```
+./gradlew run                    # REPL on ./data (set/get/del/compact/checkpoint/quit)
+./gradlew run --args=/some/dir   # REPL on another data dir
+./gradlew test                   # the whole suite
+./gradlew benchmarkFsync         # milestone 2 numbers on your machine
+./gradlew benchmarkGroupCommit   # milestone 5 numbers on your machine
+```
 
 ## The cost of fsync
 
