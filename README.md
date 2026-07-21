@@ -32,11 +32,28 @@ top-down, in order:
 6. Snapshot checkpointing: fast startup without full replay
 7. Self-review and known limitations
 
+## The cost of fsync
+
+`./gradlew benchmarkFsync` appends 5000 records with and without fsync.
+Sample run on an Apple-silicon MacBook SSD:
+
+| sync mode | total time | throughput |
+|-----------|-----------:|-----------:|
+| ALWAYS (fsync per append) | ~20 s | ~250 ops/s |
+| NEVER (OS page cache) | ~13 ms | ~385,000 ops/s |
+
+Three orders of magnitude. Every durable system lives somewhere on this
+line; group commit (milestone 5) is the classic way to claw throughput
+back without giving up the guarantee.
+
 ## Trade-offs table
 
 | Decision | Chosen | Alternative | Why |
 |----------|--------|-------------|-----|
-| (filled in as milestones land) | | | |
+| Record framing | CRC32 over lengths + payload | CRC over payload only | A torn length field must fail the checksum, not desynchronize the reader |
+| Durability boundary | fsync before append returns | OS page cache flushing | A returned offset is a receipt; the benchmark shows what this costs |
+| Torn tail policy | Truncate from first bad record | Skip and scan forward | Variable-length frames cannot resync past a tear; unacked data breaks no promise |
+| Index | All keys in memory, offsets to disk | Values in memory too | Bitcask's bet: bounded memory per key, values of any size |
 
 ## Scope
 
