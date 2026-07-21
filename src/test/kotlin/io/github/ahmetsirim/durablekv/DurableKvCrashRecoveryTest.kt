@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
 import java.nio.file.Files
 import java.nio.file.Path
+import kotlin.io.path.listDirectoryEntries
 
 /**
  * End-to-end crash story: a store whose log lost its tail must come up
@@ -17,7 +18,7 @@ class DurableKvCrashRecoveryTest {
     @TempDir
     lateinit var dataDir: Path
 
-    private val logPath get() = dataDir.resolve("kv.log")
+    private val logPath get() = dataDir.listDirectoryEntries("segment-*.log").max()
 
     @Test
     fun `store opens after a torn write and serves the surviving keys`() {

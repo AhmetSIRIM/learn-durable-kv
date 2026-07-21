@@ -23,6 +23,8 @@ class AppendOnlyLog(
     private val file = RandomAccessFile(path.toFile(), "rw")
     private val channel = file.channel
 
+    val sizeBytes: Long get() = channel.size()
+
     fun append(record: LogRecord): Long {
         val offset = channel.size()
         channel.write(ByteBuffer.wrap(RecordCodec.encode(record)), offset)
